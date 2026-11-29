@@ -15,12 +15,14 @@ import { applyAppUpdate, listenForAppUpdate } from "./pwa";
 import { useCloud } from "./hooks/useCloud";
 import { AccountBar } from "./components/AccountBar";
 import { PresentationList } from "./screens/PresentationList";
+import { Settings } from "./screens/Settings";
 import { PresentationEditor } from "./screens/PresentationEditor";
 import { PresentationMode } from "./screens/PresentationMode";
 import { RateRun } from "./screens/RateRun";
 
 type Route =
   | { screen: "list" }
+  | { screen: "settings" }
   | { screen: "edit"; presentation: Presentation; creating?: boolean }
   | { screen: "present"; presentation: Presentation }
   | {
@@ -75,8 +77,23 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [updateReady, route.screen]);
 
+  const toggleSound = () =>
+    setSoundOn((v) => {
+      const next = !v;
+      try {
+        localStorage.setItem("scl:sound", next ? "1" : "0");
+      } catch {
+        /* the choice still applies for this visit */
+      }
+      return next;
+    });
+
+  useEffect(() => {
+    if (cloud.accountChoice && route.screen === "list") setRoute({ screen: "settings" });
+  }, [cloud.accountChoice, route.screen]);
+
   let account: ReactNode = null;
-  if (cloud.enabled && route.screen === "list") {
+  if (cloud.enabled && route.screen === "settings") {
     account = (
       <AccountBar
         email={cloud.email}
@@ -119,17 +136,7 @@ export default function App() {
         <PresentationMode
           presentation={route.presentation}
           soundOn={soundOn}
-          onToggleSound={() =>
-            setSoundOn((v) => {
-              const next = !v;
-              try {
-                localStorage.setItem("scl:sound", next ? "1" : "0");
-              } catch {
-                /* the choice still applies for this visit */
-              }
-              return next;
-            })
-          }
+          onToggleSound={toggleSound}
           onExit={() => setRoute({ screen: "list" })}
           onEditTalk={() =>
             setRoute({ screen: "edit", presentation: route.presentation })
@@ -186,23 +193,14 @@ export default function App() {
       break;
     }
 
-    default:
+    case "settings":
       screen = (
-        <PresentationList
-          presentations={presentations}
+        <Settings
           account={account}
-          onCreate={() =>
-            setRoute({ screen: "edit", presentation: newPresentation(), creating: true })
-          }
-          onEdit={(id) => {
-            const p = byId(id);
-            if (p) setRoute({ screen: "edit", presentation: p });
-          }}
-          onOpen={(id) => {
-            const p = byId(id);
-            if (p) setRoute({ screen: "present", presentation: p });
-          }}
-          onDelete={(id) => setPresentations(deletePresentation(id))}
+          soundOn={soundOn}
+          onToggleSound={toggleSound}
+          onBack={() => setRoute({ screen: "list" })}
+          canExport={presentations.length > 0}
           onExport={() => {
             const blob = new Blob([JSON.stringify(talksBackup(presentations), null, 2)], {
               type: "application/json"
@@ -216,6 +214,27 @@ export default function App() {
             URL.revokeObjectURL(url);
           }}
           onImport={(talks) => setPresentations(importPresentations(talks))}
+        />
+      );
+      break;
+
+    default:
+      screen = (
+        <PresentationList
+          presentations={presentations}
+          onCreate={() =>
+            setRoute({ screen: "edit", presentation: newPresentation(), creating: true })
+          }
+          onEdit={(id) => {
+            const p = byId(id);
+            if (p) setRoute({ screen: "edit", presentation: p });
+          }}
+          onOpen={(id) => {
+            const p = byId(id);
+            if (p) setRoute({ screen: "present", presentation: p });
+          }}
+          onDelete={(id) => setPresentations(deletePresentation(id))}
+          onSettings={() => setRoute({ screen: "settings" })}
         />
       );
   }

@@ -2,6 +2,7 @@ import type { Presentation, SosNote } from "./types";
 import { applyPercents, uid } from "./types";
 import { isFactoryFutureTalk } from "./factoryDemo";
 import { templateNotes } from "./cardTemplates";
+import { loadTalkDefaults } from "./talkDefaults";
 import {
   BACKUP_KEY,
   addTombstone,
@@ -221,10 +222,11 @@ export function coercePresentation(raw: unknown): Presentation | null {
   }
 }
 
-/** Default split: Opening 15% / Main part 70% / Closing 15% of a 20-minute talk. */
+/** Default split: Opening 15% / Main part 70% / Closing 15% of the saved default length. */
 export function newPresentation(): Presentation {
   const now = Date.now();
-  const totalTime = 20 * 60;
+  const defaults = loadTalkDefaults();
+  const totalTime = defaults.totalMinutes * 60;
   const sections = applyPercents(totalTime, [
     { id: uid(), name: "Opening", percent: 15, duration: 0, notes: "" },
     { id: uid(), name: "Main part", percent: 70, duration: 0, notes: "" },
@@ -234,9 +236,10 @@ export function newPresentation(): Presentation {
     id: uid(),
     name: "",
     totalTime,
-    testRunGoal: 10,
+    testRunGoal: defaults.testRunGoal,
     testRunsDone: 0,
-    readyTarget: 4,
+    readyTarget: defaults.readyTarget,
+    warningSeconds: defaults.warningSeconds,
     sections,
     sosNotes: [],
 
