@@ -22,6 +22,7 @@ export function PresentationEditor({ initial, onSave, onCancel }: Props) {
   const [readyTargetStr, setReadyTargetStr] = useState(
     String(initial.readyTarget ?? 4)
   );
+  const [warningSeconds, setWarningSeconds] = useState(initial.warningSeconds ?? 30);
   const parseTarget = (s: string): number => {
     const v = Number(s.replace(",", "."));
     if (!Number.isFinite(v)) return 4;
@@ -65,6 +66,7 @@ export function PresentationEditor({ initial, onSave, onCancel }: Props) {
       eventDate: eventDate || undefined,
       testRunGoal: Math.max(0, testRunGoal),
       readyTarget: parseTarget(readyTargetStr),
+      warningSeconds,
       sections: applyPercents(totalTime, sections),
       sosNotes: sosNotes.filter((n) => n.title.trim() || n.text.trim()),
       updatedAt: Date.now()
@@ -118,6 +120,30 @@ export function PresentationEditor({ initial, onSave, onCancel }: Props) {
           Sections split this time by percent — change the total and every
           section rescales automatically.
         </p>
+        <div className="mt-4">
+          <p className="mb-2 text-sm text-dim">Warning before a section ends</p>
+          <div className="flex flex-wrap gap-2">
+            {[
+              { value: 0, label: "Off" },
+              { value: 15, label: "15s" },
+              { value: 30, label: "30s" },
+              { value: 60, label: "60s" }
+            ].map((choice) => (
+              <button
+                key={choice.value}
+                type="button"
+                onClick={() => setWarningSeconds(choice.value)}
+                className={`rounded-lg border px-3 py-2 text-sm font-bold ${
+                  warningSeconds === choice.value
+                    ? "border-onair bg-onair/10 text-onair"
+                    : "border-line bg-panel-2 text-dim"
+                }`}
+              >
+                {choice.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* When is the talk + how many rehearsals before it */}

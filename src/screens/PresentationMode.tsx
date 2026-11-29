@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Presentation, RunReport } from "../lib/types";
 import { CLUE_CATEGORIES, QNA_CATEGORIES, SOS_CATEGORIES, totalDuration, uid } from "../lib/types";
 import { fmtClock, fmtLong, fmtOver } from "../lib/time";
 import { usePresentationTimer } from "../hooks/usePresentationTimer";
-import { useCues, type CueKind } from "../hooks/useCues";
+import { playCue, unlockAudio, useCues, vibrationSupported, type CueKind } from "../hooks/useCues";
 import { useWakeLock } from "../hooks/useWakeLock";
 import { CardsOverlay } from "../components/SosOverlay";
 import { TransitionAlert } from "../components/TransitionAlert";
 import { RunHistoryOverlay } from "../components/RunHistoryOverlay";
+import { clearSession, loadSession, saveSession, type ActiveSession } from "../lib/session";
 
 type Deck = "clue" | "sos" | "qna";
 
@@ -29,8 +30,12 @@ interface Props {
  */
 export function PresentationMode(props: Props) {
   const { presentation, onUpdate } = props;
+  const [resume] = useState<ActiveSession | null>(() => {
+    const saved = loadSession();
+    return saved && saved.presentationId === presentation.id ? saved : null;
+  });
   // The mode is chosen on the standby screen: test run or live session.
-  const [mode, setMode] = useState<Mode | null>(null);
+  const [mode, setMode] = useState<Mode | null>(resume?.mode ?? null);
   const [openDeck, setOpenDeck] = useState<Deck | null>(null);
 
   const addCard = (
@@ -135,12 +140,22 @@ export function PresentationMode(props: Props) {
         {...props}
         overlays={overlays}
         deckButtons={deckButtons}
-        onStart={setMode}
+        onStart={(next) => {
+          unlockAudio();
+          clearSession();
+          setMode(next);
+        }}
       />
     );
   }
   return (
-    <Run {...props} mode={mode} overlays={overlays} deckButtons={deckButtons} />
+    <Run
+      {...props}
+      mode={mode}
+      overlays={overlays}
+      deckButtons={deckButtons}
+      restored={resume}
+    />
   );
 }
 
@@ -156,19 +171,54 @@ function Standby({
   presentation,
   overlays,
   deckButtons,
+  soundOn,
+  onToggleSound,
   onExit,
   onEditTalk,
   onUpdate,
   onStart
 }: PhaseProps & { onStart: (mode: Mode) => void }) {
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [flash, setFlash] = useState({ key: 0, label: "", name: "" });
+  const [signalNote, setSignalNote] = useState("");
   const total = totalDuration(presentation);
   const left = Math.max(
     0,
     (presentation.testRunGoal ?? 10) - (presentation.testRunsDone ?? 0)
   );
+  const noVibration = !vibrationSupported();
+
+  const testSignals = () => {
+    unlockAudio();
+    const steps: { kind: CueKind; label: string; name: string }[] = [
+      { kind: "warning", label: "Warning", name: "Section is ending" },
+      { kind: "transition", label: "Next section", name: "A new section" },
+      { kind: "finish", label: "Time is up", name: "Planned time is over" }
+    ];
+    const play = (step: (typeof steps)[number], note: boolean) => {
+      const result = playCue(step.kind, soundOn);
+      if (result.visual || step.kind !== "warning") {
+        setFlash((f) => ({ key: f.key + 1, label: step.label, name: step.name }));
+      }
+      if (note) {
+        setSignalNote(
+          noVibration
+            ? soundOn
+              ? "No vibration on this phone. Sound and the flash are your cues."
+              : "No vibration on this phone. Turn sound on, or watch the flash."
+            : soundOn
+              ? "Vibration and sound are on."
+              : "Vibration is on. Sound is off."
+        );
+      }
+    };
+    play(steps[0], true);
+    window.setTimeout(() => play(steps[1], false), 700);
+    window.setTimeout(() => play(steps[2], false), 1400);
+  };
   return (
     <div className="mx-auto flex h-dvh max-w-md flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <TransitionAlert flashKey={flash.key} label={flash.label} nextName={flash.name} />
       {overlays}
       {historyOpen && (
         <RunHistoryOverlay
@@ -260,6 +310,31 @@ function Standby({
 
       <div className="shrink-0 pt-2">
         {deckButtons}
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={testSignals}
+            className="display h-12 rounded-xl border border-line bg-panel font-bold text-ink"
+          >
+            Test signals
+          </button>
+          <button
+            type="button"
+            onClick={onToggleSound}
+            aria-pressed={soundOn}
+            className={`display h-12 rounded-xl border font-bold ${
+              soundOn ? "border-onair/50 bg-panel text-onair" : "border-line bg-panel text-dim"
+            }`}
+          >
+            {soundOn ? "Sound on" : "Sound off"}
+          </button>
+        </div>
+        {signalNote ? <p className="mt-2 text-center text-xs text-dim">{signalNote}</p> : null}
+        {noVibration && !signalNote ? (
+          <p className="mt-2 text-center text-xs text-dim">
+            No vibration on this phone. Use sound or the on-screen flash.
+          </p>
+        ) : null}
         {/* Pick how to run it: rehearsal or the real thing. */}
         <div className="mt-2 grid grid-cols-2 gap-2">
           <button
@@ -294,11 +369,14 @@ function Run({
   onToggleSound,
   onEnd,
   overlays,
-  deckButtons
-}: PhaseProps & { mode: Mode }) {
+  deckButtons,
+  restored
+}: PhaseProps & { mode: Mode; restored: ActiveSession | null }) {
   useWakeLock(true);
   const { cue } = useCues(soundOn);
-  const [flash, setFlash] = useState({ key: 0, name: "" });
+  const [flash, setFlash] = useState({ key: 0, label: "", name: "" });
+  const [showRestored] = useState(Boolean(restored));
+  const nowRef = useRef<HTMLDivElement | null>(null);
   // Two-tap safety for End talk: first tap arms, second tap ends.
   const [endArmed, setEndArmed] = useState(false);
   useEffect(() => {
@@ -307,24 +385,59 @@ function Run({
     return () => clearTimeout(t);
   }, [endArmed]);
 
+  const warningSeconds = presentation.warningSeconds ?? 30;
+
+  const sectionRef = useRef(0);
+
   const onCue = useCallback(
     (kind: CueKind, nextIndex?: number) => {
-      cue(kind);
-      if (kind === "transition" && nextIndex !== undefined) {
-        setFlash((f) => ({
-          key: f.key + 1,
-          name:
-            presentation.sections[nextIndex]?.name || `Section ${nextIndex + 1}`
-        }));
+      const result = cue(kind);
+      const index = kind === "transition" ? (nextIndex ?? 0) : sectionRef.current;
+      const sectionName =
+        presentation.sections[index]?.name || `Section ${index + 1}`;
+      const label =
+        kind === "warning"
+          ? `${warningSeconds} seconds`
+          : kind === "finish"
+            ? "Time is up"
+            : "Next section";
+      if (kind === "transition" || kind === "finish" || result.visual) {
+        setFlash((f) => ({ key: f.key + 1, label, name: sectionName }));
       }
     },
-    [cue, presentation]
+    [cue, presentation, warningSeconds]
   );
 
-  const { state, paused, pause, resume, skipSection, buildReport } = usePresentationTimer(
-    presentation,
-    onCue
-  );
+  const { state, paused, pause, resume, skipSection, buildReport, startedAt, pausedAccumMs, pausedAt, skips } =
+    usePresentationTimer(presentation, onCue, restored && restored.mode === mode ? restored : null);
+
+  sectionRef.current = state.index;
+
+  useEffect(() => {
+    nowRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [state.index]);
+
+  const persist = useCallback(() => {
+    saveSession({
+      version: 1,
+      presentationId: presentation.id,
+      mode,
+      startedAt,
+      pausedAccumMs,
+      pausedAt,
+      skips
+    });
+  }, [presentation.id, mode, startedAt, pausedAccumMs, pausedAt, skips]);
+
+  useEffect(() => {
+    persist();
+    const id = window.setInterval(persist, 1000);
+    window.addEventListener("pagehide", persist);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("pagehide", persist);
+    };
+  }, [persist]);
 
   const sectionLight = state.overtime
     ? "text-over"
@@ -339,7 +452,7 @@ function Run({
 
   return (
     <div className="mx-auto flex h-dvh max-w-md flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <TransitionAlert flashKey={flash.key} nextName={flash.name} />
+      <TransitionAlert flashKey={flash.key} label={flash.label} nextName={flash.name} />
       {overlays}
 
       <header className="mb-2 flex items-center justify-between">
@@ -351,6 +464,7 @@ function Run({
             }`}
           >
             {paused ? "Paused" : mode === "test" ? "Test run" : "On air"}
+            {showRestored ? " · restored" : ""}
           </span>
         </div>
         <span className="digits text-sm text-dim">
@@ -388,6 +502,7 @@ function Run({
             return (
               <div
                 key={s.id}
+                ref={nowRef}
                 className="rounded-2xl border-2 border-onair bg-panel p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -465,8 +580,10 @@ function Run({
         <div className="mt-2 grid grid-cols-2 gap-2">
           <button
             onClick={() => {
-              if (endArmed) onEnd(buildReport(), mode);
-              else setEndArmed(true);
+              if (endArmed) {
+                clearSession();
+                onEnd(buildReport(), mode);
+              } else setEndArmed(true);
             }}
             className={`display h-16 rounded-xl border font-bold ${
               endArmed

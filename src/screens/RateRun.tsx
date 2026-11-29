@@ -32,6 +32,18 @@ export function RateRun({ report, mode, onSave, onSkip }: Props) {
           Planned {fmtClock(report.plannedTotal)} · Actual{" "}
           {fmtClock(report.actualTotal)}
         </p>
+        {report.sections.length > 0 && (
+          <ul className="mx-auto mt-3 max-w-xs space-y-1 text-left text-sm text-dim">
+            {report.sections.map((s, i) => (
+              <li key={`${s.name}-${i}`} className="flex justify-between gap-3">
+                <span className="min-w-0 truncate">{s.name || `Section ${i + 1}`}</span>
+                <span className="digits shrink-0">
+                  {fmtClock(s.actual)} / {fmtClock(s.planned)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </header>
 
       <div className="space-y-3">

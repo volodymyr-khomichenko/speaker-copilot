@@ -282,6 +282,18 @@ function RunDetail({
       <div className="digits text-sm text-dim">
         Planned {fmtClock(run.plannedTotal)} · Actual {fmtClock(run.actualTotal)}
       </div>
+      {run.sections && run.sections.length > 0 && (
+        <ul className="space-y-1 text-sm text-dim">
+          {run.sections.map((s, i) => (
+            <li key={`${s.name}-${i}`} className="flex justify-between gap-3">
+              <span className="min-w-0 truncate">{s.name || `Section ${i + 1}`}</span>
+              <span className="digits shrink-0">
+                {fmtClock(s.actual)} / {fmtClock(s.planned)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {unrated && (
         <p className="text-sm font-semibold text-onair">
           Not rated yet — rate it now:

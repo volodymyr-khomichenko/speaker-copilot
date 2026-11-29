@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { Presentation, RunRecord, RunReport } from "./lib/types";
 import { uid } from "./lib/types";
 import {
@@ -7,8 +7,10 @@ import {
   loadPresentationsWithSeed,
   newPresentation,
   talksBackup,
-  upsertPresentation
+  upsertPresentation,
+  getSaveError
 } from "./lib/storage";
+import { clearSession, loadSession } from "./lib/session";
 import { useCloud } from "./hooks/useCloud";
 import { AccountBar } from "./components/AccountBar";
 import { PresentationList } from "./screens/PresentationList";
@@ -31,12 +33,28 @@ export default function App() {
   const [presentations, setPresentations] = useState<Presentation[]>(
     loadPresentationsWithSeed
   );
-  const [route, setRoute] = useState<Route>({ screen: "list" });
+  const [route, setRoute] = useState<Route>(() => {
+    const session = loadSession();
+    if (!session) return { screen: "list" };
+    const talk = loadPresentationsWithSeed().find((p) => p.id === session.presentationId);
+    if (!talk) {
+      clearSession();
+      return { screen: "list" };
+    }
+    return { screen: "present", presentation: talk };
+  });
   const [soundOn, setSoundOn] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(getSaveError);
   const onCloudList = useCallback((list: Presentation[]) => {
     setPresentations(list);
   }, []);
   const cloud = useCloud(onCloudList);
+
+  useEffect(() => {
+    const onSave = () => setSaveError(getSaveError());
+    window.addEventListener("scl:save-error", onSave);
+    return () => window.removeEventListener("scl:save-error", onSave);
+  }, []);
 
   let account: ReactNode = null;
   if (cloud.enabled && route.screen === "list") {
@@ -60,9 +78,10 @@ export default function App() {
 
   const byId = (id: string) => presentations.find((p) => p.id === id);
 
+  let screen: ReactNode;
   switch (route.screen) {
     case "edit":
-      return (
+      screen = (
         <PresentationEditor
           key={route.presentation.id}
           initial={route.presentation}
@@ -73,9 +92,10 @@ export default function App() {
           onCancel={() => setRoute({ screen: "list" })}
         />
       );
+      break;
 
     case "present":
-      return (
+      screen = (
         <PresentationMode
           presentation={route.presentation}
           soundOn={soundOn}
@@ -98,6 +118,7 @@ export default function App() {
           }
         />
       );
+      break;
 
     case "rate": {
       const saveRun = (ratings: Record<string, number>, comment: string) => {
@@ -107,6 +128,7 @@ export default function App() {
           endedAt: route.report.endedAt,
           plannedTotal: route.report.plannedTotal,
           actualTotal: route.report.actualTotal,
+          sections: route.report.sections,
           ratings,
           comment
         };
@@ -123,7 +145,7 @@ export default function App() {
         // Back to this talk's card (standby), not to the whole list.
         setRoute({ screen: "present", presentation: updated });
       };
-      return (
+      screen = (
         <RateRun
           report={route.report}
           mode={route.mode}
@@ -131,10 +153,11 @@ export default function App() {
           onSkip={() => saveRun({}, "")}
         />
       );
+      break;
     }
 
     default:
-      return (
+      screen = (
         <PresentationList
           presentations={presentations}
           account={account}
@@ -166,4 +189,18 @@ export default function App() {
         />
       );
   }
+
+  return (
+    <>
+      {saveError ? (
+        <div
+          role="alert"
+          className="fixed inset-x-0 top-0 z-[70] bg-ink px-4 py-2 text-center text-sm text-stage"
+        >
+          {saveError}
+        </div>
+      ) : null}
+      {screen}
+    </>
+  );
 }

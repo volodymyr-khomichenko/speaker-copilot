@@ -15,6 +15,25 @@ import {
 
 const KEY = "scl:presentations:v1";
 const SEED_VERSION_KEY = "scl:seed-version";
+
+export const SAVE_ERROR =
+  "Couldn't save on this device. The latest change is only in memory and will disappear if you reload. Export a backup.";
+
+let saveError: string | null = null;
+
+export function getSaveError(): string | null {
+  return saveError;
+}
+
+function setSaveError(message: string | null): void {
+  if (saveError === message) return;
+  saveError = message;
+  try {
+    window.dispatchEvent(new Event("scl:save-error"));
+  } catch {
+    /* no window */
+  }
+}
 /**
  * RELEASE MODE: this value is stable and must never be bumped again.
  * Devices still on a dev seed get one final reset to the demo talks;
@@ -62,11 +81,19 @@ export function loadPresentations(): Presentation[] {
   }
 }
 
-export function savePresentations(list: Presentation[]): void {
+export function savePresentations(list: Presentation[]): boolean {
+  const json = JSON.stringify(list);
   try {
-    localStorage.setItem(KEY, JSON.stringify(list));
+    localStorage.setItem(KEY, json);
+    if (localStorage.getItem(KEY) !== json) {
+      setSaveError(SAVE_ERROR);
+      return false;
+    }
+    setSaveError(null);
+    return true;
   } catch {
-    // Storage full or unavailable — the app keeps working in memory.
+    setSaveError(SAVE_ERROR);
+    return false;
   }
 }
 

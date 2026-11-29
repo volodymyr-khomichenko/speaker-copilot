@@ -63,6 +63,11 @@ export interface Presentation {
   runs?: RunRecord[];
   /** Average rating to reach before the talk feels safe. Default 4.00. */
   readyTarget?: number;
+  /**
+   * Seconds before a section ends when the warning cue fires.
+   * 0 turns the warning off. Missing means 30, including the final section.
+   */
+  warningSeconds?: number;
   sections: Section[];
   sosNotes: SosNote[];
   createdAt: number;
@@ -98,6 +103,8 @@ export interface RunRecord {
   endedAt: number;
   plannedTotal: number;
   actualTotal: number;
+  /** Per-section planned vs real time. Missing on runs saved before this field. */
+  sections?: SectionResult[];
   /** Criterion -> 1..5 stars (0 = not rated). */
   ratings: Record<string, number>;
   comment: string;
