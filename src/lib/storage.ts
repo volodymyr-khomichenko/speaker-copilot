@@ -1,5 +1,6 @@
 import type { Presentation, SosNote } from "./types";
 import { applyPercents, uid } from "./types";
+import { isFactoryFutureTalk } from "./factoryDemo";
 import {
   BACKUP_KEY,
   addTombstone,
@@ -1016,25 +1017,31 @@ function isUnedited(p: Presentation): boolean {
   return p.createdAt === p.updatedAt;
 }
 
+function factoryCards(): SosNote[] {
+  return newPresentation().sosNotes;
+}
+
 /**
  * Bring factory samples up to the current demo.
  * Runs on every launch and after a cloud snapshot, so an old copy that
  * comes back from Supabase is corrected again. Edited talks are skipped.
+ * The obsolete future sample is matched by its sections, rehearsals, and
+ * cards, not by timestamps.
  */
 function migrateDemoPresentations(list: Presentation[]): {
   list: Presentation[];
   changed: boolean;
 } {
   let changed = false;
-  const future = new Set(
-    list.filter((p) => p.name === FUTURE_DEMO_NAME && isUnedited(p)).map((p) => p.id)
-  );
-  for (const id of future) {
-    forgetUntouchedDemo(id);
-    addTombstone(id);
+  const cards = factoryCards();
+  const future = list.filter((p) => isFactoryFutureTalk(p, cards));
+  for (const p of future) {
+    forgetUntouchedDemo(p.id);
+    addTombstone(p.id, p.updatedAt);
     changed = true;
   }
-  const kept = list.filter((p) => !future.has(p.id));
+  const drop = new Set(future.map((p) => p.id));
+  const kept = list.filter((p) => !drop.has(p.id));
   const next = kept.map((p) => {
     const oldSample = p.name === PAST_DEMO_NAME && isUnedited(p);
     const staleDemo =

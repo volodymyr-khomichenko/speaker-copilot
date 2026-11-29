@@ -105,9 +105,9 @@ export function saveTombstones(list: Tombstone[]): void {
   write(TOMB_KEY, JSON.stringify(list));
 }
 
-export function addTombstone(id: string): void {
+export function addTombstone(id: string, at = Date.now()): void {
   const next = loadTombstones().filter((t) => t.id !== id);
-  next.push({ id, deletedAt: Date.now() });
+  next.push({ id, deletedAt: Math.max(Date.now(), at) });
   saveTombstones(next.slice(-200));
 }
 
