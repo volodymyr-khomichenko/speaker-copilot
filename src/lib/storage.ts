@@ -1,4 +1,4 @@
-import type { Presentation } from "./types";
+import type { Presentation, SosNote } from "./types";
 import { applyPercents, uid } from "./types";
 import {
   BACKUP_KEY,
@@ -637,102 +637,385 @@ function demoRatingsLive(
   };
 }
 
-const DAY = 86400000;
-const isoDate = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+const DEMO_NAME = "Demo Talk";
 const FUTURE_DEMO_NAME = "Demo · Future Talk";
+const PAST_DEMO_NAME = "Demo · Past Talk";
+const DEMO_CONTENT_KEY = "scl:demo-content";
+const DEMO_CONTENT = "business-20";
+const DEMO_NAMES = new Set([DEMO_NAME, FUTURE_DEMO_NAME, PAST_DEMO_NAME]);
+
+function localDate(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function at(base: Date, daysBefore: number, hour: number, minute: number): number {
+  const d = new Date(base.getTime());
+  d.setDate(d.getDate() - daysBefore);
+  d.setHours(hour, minute, 12, 0);
+  return d.getTime();
+}
+
+function demoCard(
+  deck: "clue" | "sos" | "qna",
+  category: string,
+  title: string,
+  text: string
+): SosNote {
+  return { id: uid(), deck, category, title, text };
+}
 
 /**
- * Demo talk — a finished talk: rehearsal goal completed, readiness
- * reached, and a live session with a final score above target.
+ * One stock example: a finished 20-minute quarterly business review.
+ * Ten rehearsals, then the live session. Dates and scores are fixed
+ * relative to "now" only when the talk is first created.
  */
-function buildPastTalk(): Presentation {
-  const now = Date.now();
+function buildDemoTalk(): Presentation {
+  const live = new Date();
+  live.setDate(live.getDate() - 12);
+  live.setHours(10, 40, 0, 0);
   const p = newPresentation();
-  p.name = "Demo · Past Talk";
-  p.eventDate = isoDate(now - 10 * DAY);
+  p.name = DEMO_NAME;
+  p.eventDate = localDate(live.getTime());
   p.totalTime = 20 * 60;
   p.testRunGoal = 10;
   p.testRunsDone = 10;
-  const ratingsLadder: Array<[number, number, number, number, number]> = [
-    [3, 3, 2, 3, 3],
-    [3, 3, 3, 3, 3],
-    [3, 3, 3, 4, 3],
-    [3, 4, 3, 4, 4],
-    [4, 3, 4, 4, 4],
-    [4, 4, 4, 4, 4],
-    [4, 4, 4, 4, 5],
-    [4, 4, 5, 4, 5],
-    [5, 4, 5, 4, 5],
-    [5, 4, 5, 5, 5]
+  p.readyTarget = 4;
+  p.warningSeconds = 30;
+  p.sections = applyPercents(p.totalTime, [
+    {
+      id: uid(),
+      name: "Open",
+      percent: 10,
+      duration: 0,
+      notes:
+        "One sentence: pipeline is up, retention slipped. Then the agenda — results, the miss, the plan. Stop talking by 2:00."
+    },
+    {
+      id: uid(),
+      name: "Results",
+      percent: 35,
+      duration: 0,
+      notes:
+        "Three numbers only: pipeline +18%, win rate flat, cycle time down 6 days. One customer example. Do not read the chart."
+    },
+    {
+      id: uid(),
+      name: "The miss",
+      percent: 20,
+      duration: 0,
+      notes:
+        "Mid-market churn. The cause is onboarding, not price. Say that in the first line, then the lesson. No apology."
+    },
+    {
+      id: uid(),
+      name: "The plan",
+      percent: 25,
+      duration: 0,
+      notes:
+        "Two bets: fix onboarding in 60 days, and stop the two campaigns that did not pay back. The ask is approval, not a discussion."
+    },
+    {
+      id: uid(),
+      name: "Close",
+      percent: 10,
+      duration: 0,
+      notes:
+        "Repeat the three numbers and the ask. Stop. Invite one question, then sit down."
+    }
+  ]);
+  const planned = p.sections.map((s) => s.duration);
+  const names = p.sections.map((s) => s.name);
+  const rehearsals: Array<{
+    days: number;
+    hour: number;
+    minute: number;
+    ratings: [number, number, number, number, number];
+    actual: number;
+    parts: number[];
+    comment: string;
+  }> = [
+    {
+      days: 27,
+      hour: 8,
+      minute: 15,
+      ratings: [3, 4, 3, 3, 4],
+      actual: 24 * 60 + 10,
+      parts: [210, 640, 250, 230, 120],
+      comment:
+        "Stopped twice in the open. The pipeline story ran almost four minutes past its slot."
+    },
+    {
+      days: 24,
+      hour: 19,
+      minute: 40,
+      ratings: [4, 3, 3, 4, 4],
+      actual: 22 * 60 + 35,
+      parts: [150, 560, 250, 275, 120],
+      comment:
+        "Cut the founding anecdote. Still walked through every chart in Results."
+    },
+    {
+      days: 22,
+      hour: 7,
+      minute: 5,
+      ratings: [4, 4, 3, 4, 4],
+      actual: 21 * 60 + 50,
+      parts: [140, 500, 290, 270, 110],
+      comment:
+        "Shorter. The miss still sounded like an apology instead of a cause."
+    },
+    {
+      days: 18,
+      hour: 13,
+      minute: 22,
+      ratings: [4, 4, 4, 4, 4],
+      actual: 20 * 60 + 48,
+      parts: [130, 450, 240, 340, 88],
+      comment: "The plan finally has a point. I got the ask out before the close."
+    },
+    {
+      days: 16,
+      hour: 21,
+      minute: 10,
+      ratings: [3, 4, 3, 4, 3],
+      actual: 22 * 60 + 5,
+      parts: [125, 430, 210, 410, 150],
+      comment:
+        "Tired evening run. Rushed the miss and stumbled on 'retention'. Put the example back and went long."
+    },
+    {
+      days: 14,
+      hour: 9,
+      minute: 48,
+      ratings: [4, 4, 4, 4, 5],
+      actual: 21 * 60 + 15,
+      parts: [125, 445, 245, 320, 140],
+      comment:
+        "Put the pause back before the plan. Timing is closer. The close is still soft."
+    },
+    {
+      days: 11,
+      hour: 16,
+      minute: 5,
+      ratings: [4, 5, 4, 3, 5],
+      actual: 20 * 60 + 40,
+      parts: [120, 430, 240, 330, 120],
+      comment: "On time until the ask. I hedged the budget number and lost the room for a moment."
+    },
+    {
+      days: 7,
+      hour: 11,
+      minute: 36,
+      ratings: [5, 4, 5, 4, 5],
+      actual: 20 * 60 + 18,
+      parts: [118, 425, 238, 308, 129],
+      comment: "First run that felt above the bar. Do not touch the opening."
+    },
+    {
+      days: 4,
+      hour: 18,
+      minute: 12,
+      ratings: [4, 4, 5, 5, 4],
+      actual: 19 * 60 + 55,
+      parts: [115, 410, 248, 295, 127],
+      comment:
+        "Clean until I blanked on the churn question. The card is there — use it."
+    },
+    {
+      days: 2,
+      hour: 8,
+      minute: 55,
+      ratings: [5, 5, 4, 5, 5],
+      actual: 20 * 60 + 8,
+      parts: [122, 422, 236, 304, 124],
+      comment: "Locked. 20:08, and the close landed. This is the version I take on stage."
+    }
   ];
-  const comments = [
-    "Rough first run — over time everywhere.",
-    "Cut two slides from the middle. Better.",
-    "Confidence up. Timing still loose.",
-    "Structure finally clicks.",
-    "Pronunciation drills paid off.",
-    "Solid, on time. Repeat tomorrow.",
-    "Closing lands now.",
-    "Nearly clean. One stumble in Q&A prep.",
-    "Best run yet. Above target.",
-    "Ready. Locking the script here."
-  ];
-  const actuals = [
-    23 * 60 + 40, 22 * 60 + 50, 22 * 60 + 5, 21 * 60 + 30, 21 * 60,
-    20 * 60 + 25, 20 * 60 + 15, 20 * 60 + 5, 19 * 60 + 58, 20 * 60 + 2
-  ];
-  p.runs = ratingsLadder.map((r, i) => ({
-    id: uid(),
-    mode: "test" as const,
-    endedAt: now - (32 - i * 2) * DAY,
-    plannedTotal: p.totalTime,
-    actualTotal: actuals[i],
-    ratings: demoRatings(r),
-    comment: comments[i]
-  }));
-  // The live session itself — the headline result.
+  p.runs = rehearsals.map((r) => {
+    const sum = r.parts.reduce((a, b) => a + b, 0);
+    if (sum !== r.actual) throw new Error(`Demo rehearsal timing ${sum} != ${r.actual}`);
+    if (r.parts.length !== names.length) throw new Error("Demo rehearsal is missing a section");
+    return {
+      id: uid(),
+      mode: "test" as const,
+      endedAt: at(live, r.days, r.hour, r.minute),
+      plannedTotal: p.totalTime,
+      actualTotal: r.actual,
+      sections: names.map((name, i) => ({
+        name,
+        planned: planned[i] ?? 0,
+        actual: r.parts[i] ?? 0
+      })),
+      ratings: demoRatings(r.ratings),
+      comment: r.comment
+    };
+  });
+  const liveParts = [118, 430, 236, 312, 130];
+  const liveActual = 20 * 60 + 26;
+  if (liveParts.reduce((a, b) => a + b, 0) !== liveActual) {
+    throw new Error("Demo live timing does not add up");
+  }
+  const liveEnded = live.getTime();
+  if (p.runs.some((r) => r.endedAt >= liveEnded)) {
+    throw new Error("A demo rehearsal is not before the live session");
+  }
   p.runs.unshift({
     id: uid(),
     mode: "live",
-    endedAt: now - 10 * DAY,
+    endedAt: liveEnded,
     plannedTotal: p.totalTime,
-    actualTotal: 20 * 60 + 12,
-    ratings: demoRatingsLive([5, 4, 5, 4, 5, 4, 5, 4]),
+    actualTotal: liveActual,
+    sections: names.map((name, i) => ({
+      name,
+      planned: planned[i] ?? 0,
+      actual: liveParts[i] ?? 0
+    })),
+    ratings: demoRatingsLive([5, 4, 5, 5, 5, 4, 5, 4]),
     comment:
-      "Finished right on time. The room stayed with me — best delivery yet."
+      "Started on time. One budget question ran long, so I finished 26 seconds over. The room stayed with the plan."
   });
+  p.sosNotes = [
+    demoCard(
+      "sos",
+      "You Lost Your Train of Thought",
+      "Back to the three numbers.",
+      "Pipeline is up 18%, win rate is flat, cycle time is down 6 days."
+    ),
+    demoCard(
+      "sos",
+      "You Need a Few Seconds to Think",
+      "Let me take that number again.",
+      "I want the figure right before I say it."
+    ),
+    demoCard(
+      "sos",
+      "You Don't Have the Information",
+      "I don't have the segment split here.",
+      "I'll send the mid-market breakdown after the meeting."
+    ),
+    demoCard(
+      "sos",
+      "You're Running Out of Time",
+      "I'll take the plan and the ask.",
+      "Two bets, then the decision I need from you."
+    ),
+    demoCard(
+      "sos",
+      "Technical Issues",
+      "The chart can wait.",
+      "The three numbers are enough. I'll talk through them."
+    ),
+    demoCard(
+      "sos",
+      "Difficult or Unexpected Situation",
+      "That's a fair challenge.",
+      "Retention slipped. The cause is onboarding, and the plan starts there."
+    ),
+    demoCard(
+      "clue",
+      "Opening the Presentation",
+      "Say the headline first.",
+      "Pipeline is up. Retention slipped. Here is the agenda."
+    ),
+    demoCard(
+      "clue",
+      "Presenting Results",
+      "Three numbers, then one story.",
+      "Pipeline +18%. Win rate flat. Cycle time down 6 days. Northwind closed in 19 days."
+    ),
+    demoCard(
+      "clue",
+      "Moving Between Sections",
+      "Bridge out of Results.",
+      "Those are the wins. The number that did not move is retention."
+    ),
+    demoCard(
+      "clue",
+      "Discussing Challenges",
+      "Name the cause.",
+      "Mid-market churn is onboarding, not price. We waited too long for the first value."
+    ),
+    demoCard(
+      "clue",
+      "Looking Ahead",
+      "The ask, in one line.",
+      "Approve a 60-day onboarding fix, and stop the two campaigns that did not pay back."
+    ),
+    demoCard(
+      "clue",
+      "Closing the Presentation",
+      "Land it and stop.",
+      "Repeat the three numbers and the ask. Then invite one question."
+    ),
+    demoCard(
+      "qna",
+      "When You Know the Answer",
+      "Why did pipeline grow?",
+      "Outbound into the two segments that already close. Not more spend."
+    ),
+    demoCard(
+      "qna",
+      "When You Need a Moment to Think",
+      "Give me a second on that cut.",
+      "I want to be exact about which campaign we would stop."
+    ),
+    demoCard(
+      "qna",
+      "When You Don't Know the Answer",
+      "I won't guess the region split.",
+      "I'll check it and send it today."
+    ),
+    demoCard(
+      "qna",
+      "When the Question Is Challenging",
+      "On the churn.",
+      "We missed it for a quarter. The plan is the 60-day onboarding fix, not a discount."
+    ),
+    demoCard(
+      "qna",
+      "When You Want to Redirect",
+      "Hold the tool question.",
+      "The decision today is the plan, not the vendor."
+    ),
+    demoCard(
+      "qna",
+      "Closing an Answer",
+      "Close the answer.",
+      "That's the recommendation. Happy to go deeper after we take the decision."
+    )
+  ];
   return p;
 }
 
-const DEMO_NAMES = new Set([FUTURE_DEMO_NAME, "Demo · Past Talk"]);
-
 /**
- * Remember the seeded sample talks so they are not treated as user edits.
- * Once the key exists it is never rebuilt, so a later rename stays a real talk.
+ * Remember the seeded sample so a later rename is treated as a real talk.
+ * Once the key exists it is never rebuilt.
  */
 function ensureUntouchedDemoIds(list: Presentation[]): void {
   if (demoIdsInitialized()) return;
   const ids = list
-    .filter(
-      (p) => DEMO_NAMES.has(p.name) && p.createdAt === p.updatedAt
-    )
+    .filter((p) => DEMO_NAMES.has(p.name) && p.createdAt === p.updatedAt)
     .map((p) => p.id);
   recordUntouchedDemos(ids);
 }
 
+function isUntouchedStock(p: Presentation, names: Set<string>): boolean {
+  if (!names.has(p.name)) return false;
+  if (p.createdAt !== p.updatedAt) return false;
+  if (!demoIdsInitialized()) return true;
+  return untouchedDemoIdSet().has(p.id);
+}
+
 /**
- * The stock "Demo · Future Talk" is no longer seeded.
- * Remove it only when the speaker never edited it. A renamed or edited
- * copy, and every other talk, stays as it is.
+ * The old second sample is no longer part of the product.
+ * Remove it only when the speaker never edited it.
  */
 function dropStockFutureDemo(list: Presentation[]): Presentation[] {
-  const untouched = untouchedDemoIdSet();
-  const doomed = list.filter(
-    (p) =>
-      p.name === FUTURE_DEMO_NAME &&
-      p.createdAt === p.updatedAt &&
-      (!demoIdsInitialized() || untouched.has(p.id))
-  );
+  const doomed = list.filter((p) => isUntouchedStock(p, new Set([FUTURE_DEMO_NAME])));
   if (doomed.length === 0) return list;
   const ids = new Set(doomed.map((p) => p.id));
   for (const id of ids) {
@@ -745,8 +1028,44 @@ function dropStockFutureDemo(list: Presentation[]): Presentation[] {
 }
 
 /**
- * Seed once: a new device gets the single past demo talk.
- * From release-1 on, user data is never reset by updates.
+ * Replace the untouched stock sample with the current demo, same id.
+ * An edited or renamed talk is left exactly as the speaker saved it.
+ */
+function refreshStockDemo(list: Presentation[]): { list: Presentation[]; saved: boolean } {
+  const index = list.findIndex((p) =>
+    isUntouchedStock(p, new Set([PAST_DEMO_NAME, DEMO_NAME]))
+  );
+  if (index === -1) return { list, saved: true };
+  const prev = list[index];
+  const fresh = buildDemoTalk();
+  fresh.id = prev.id;
+  fresh.createdAt = prev.createdAt;
+  fresh.updatedAt = prev.updatedAt;
+  const next = list.slice();
+  next[index] = fresh;
+  return { list: next, saved: savePresentations(next) };
+}
+
+function demoContentReady(): boolean {
+  try {
+    return localStorage.getItem(DEMO_CONTENT_KEY) === DEMO_CONTENT;
+  } catch {
+    return false;
+  }
+}
+
+function markDemoContent(): void {
+  try {
+    localStorage.setItem(DEMO_CONTENT_KEY, DEMO_CONTENT);
+  } catch {
+    /* the refreshed talk is already saved */
+  }
+}
+
+/**
+ * Seed once: a new device gets a single "Demo Talk".
+ * Later releases never wipe the list. They only drop the untouched
+ * future sample and refresh the untouched stock demo.
  */
 export function loadPresentationsWithSeed(): Presentation[] {
   let stored: string | null = null;
@@ -756,9 +1075,10 @@ export function loadPresentationsWithSeed(): Presentation[] {
     /* storage unavailable */
   }
   if (stored !== SEED_VERSION) {
-    const list = [buildPastTalk()];
+    const list = [buildDemoTalk()];
     savePresentations(list);
     recordUntouchedDemos(list.map((p) => p.id));
+    markDemoContent();
     try {
       localStorage.setItem(SEED_VERSION_KEY, SEED_VERSION);
     } catch {
@@ -768,5 +1088,12 @@ export function loadPresentationsWithSeed(): Presentation[] {
   }
   const list = loadPresentations();
   ensureUntouchedDemoIds(list);
-  return dropStockFutureDemo(list);
+  let current = list;
+  if (!demoContentReady()) {
+    const refreshed = refreshStockDemo(list);
+    if (refreshed.saved) markDemoContent();
+    current = refreshed.list;
+  }
+  return dropStockFutureDemo(current);
 }
+

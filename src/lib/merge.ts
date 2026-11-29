@@ -19,6 +19,22 @@ export function mergeTombstones(a: Tombstone[], b: Tombstone[]): Tombstone[] {
   return [...map.entries()].map(([id, deletedAt]) => ({ id, deletedAt }));
 }
 
+/** Talks a tombstone has already removed. A later edit of that id is kept. */
+export function dropTombstoned(
+  list: Presentation[],
+  tombstones: Tombstone[]
+): Presentation[] {
+  const tomb = new Map<string, number>();
+  for (const t of tombstones) {
+    if (!t || typeof t.id !== "string" || typeof t.deletedAt !== "number") continue;
+    tomb.set(t.id, Math.max(tomb.get(t.id) ?? 0, t.deletedAt));
+  }
+  return list.filter((p) => {
+    const deletedAt = tomb.get(p.id);
+    return deletedAt === undefined || deletedAt < p.updatedAt;
+  });
+}
+
 function validTalk(p: Presentation): boolean {
   return Boolean(p && typeof p.id === "string" && p.id && typeof p.updatedAt === "number");
 }

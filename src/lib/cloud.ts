@@ -20,6 +20,7 @@ import {
 } from "./syncMeta";
 import {
   dropUntouchedDemos,
+  dropTombstoned,
   hasRealTalk,
   mergeTalks,
   mergeTombstones,
@@ -322,8 +323,9 @@ export function startCloud(handlers: Handlers): CloudHandle {
     }
 
     backupPresentations();
-    saveTombstones(cloud.deletedIds);
-    applyLocal(dropUntouchedDemos(cloud.presentations));
+    const tombs = mergeTombstones(loadTombstones(), cloud.deletedIds);
+    saveTombstones(tombs);
+    applyLocal(dropUntouchedDemos(dropTombstoned(cloud.presentations, tombs)));
     clearDirty();
     markSyncedOnce();
     setStatus("synced", "");
