@@ -15,6 +15,8 @@ interface Props {
   /** Max cards shown per situation (keeps the stress-time list short). */
   maxPerCategory?: number;
   onAdd?: (card: { title: string; text: string; category?: string }) => void;
+  /** Insert the saved template cards for this deck. */
+  onUseTemplates?: () => void;
   onClose: () => void;
 }
 
@@ -32,6 +34,7 @@ export function CardsOverlay({
   glyphs,
   maxPerCategory = Infinity,
   onAdd,
+  onUseTemplates,
   onClose
 }: Props) {
   const head =
@@ -144,6 +147,15 @@ export function CardsOverlay({
       <div className="flex-1 overflow-y-auto px-5 pb-4">
         {notes.length === 0 && (
           <p className="pt-6 text-center text-dim">{emptyHint}</p>
+        )}
+        {onUseTemplates && (
+          <button
+            type="button"
+            onClick={onUseTemplates}
+            className={`mb-4 w-full rounded-2xl border bg-panel px-4 py-3 text-left text-sm font-semibold ${frame} ${head}`}
+          >
+            Use template cards
+          </button>
         )}
         {/* One column, one situation per row, big enough to read in panic. */}
         <div className="space-y-3">

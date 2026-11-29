@@ -21,7 +21,7 @@ import { RateRun } from "./screens/RateRun";
 
 type Route =
   | { screen: "list" }
-  | { screen: "edit"; presentation: Presentation }
+  | { screen: "edit"; presentation: Presentation; creating?: boolean }
   | { screen: "present"; presentation: Presentation }
   | {
       screen: "rate";
@@ -98,6 +98,7 @@ export default function App() {
         <PresentationEditor
           key={route.presentation.id}
           initial={route.presentation}
+          creating={route.creating}
           onSave={(p) => {
             setPresentations(upsertPresentation(p));
             setRoute({ screen: "list" });
@@ -175,7 +176,7 @@ export default function App() {
           presentations={presentations}
           account={account}
           onCreate={() =>
-            setRoute({ screen: "edit", presentation: newPresentation() })
+            setRoute({ screen: "edit", presentation: newPresentation(), creating: true })
           }
           onEdit={(id) => {
             const p = byId(id);

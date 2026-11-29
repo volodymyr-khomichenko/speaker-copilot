@@ -8,6 +8,7 @@ import { useWakeLock } from "../hooks/useWakeLock";
 import { CardsOverlay } from "../components/SosOverlay";
 import { TransitionAlert } from "../components/TransitionAlert";
 import { RunHistoryOverlay } from "../components/RunHistoryOverlay";
+import { templateNotes } from "../lib/cardTemplates";
 import { clearSession, loadSession, saveSession, type ActiveSession } from "../lib/session";
 
 type Deck = "clue" | "sos" | "qna";
@@ -48,6 +49,29 @@ export function PresentationMode(props: Props) {
       updatedAt: Date.now()
     });
 
+  const cardKey = (n: { deck?: string; category?: string; title: string; text: string }) =>
+    `${n.deck ?? ""}|${n.category ?? ""}|${n.title}|${n.text}`;
+
+  const addTemplates = (deck: Deck) => {
+    const have = new Set(presentation.sosNotes.map(cardKey));
+    const extra = templateNotes().filter(
+      (n) => (n.deck ?? "sos") === deck && !have.has(cardKey(n))
+    );
+    if (extra.length === 0) return;
+    onUpdate({
+      ...presentation,
+      sosNotes: [...presentation.sosNotes, ...extra],
+      updatedAt: Date.now()
+    });
+  };
+
+  const templatesMissing = (deck: Deck) => {
+    const have = new Set(presentation.sosNotes.map(cardKey));
+    return templateNotes().some(
+      (n) => (n.deck ?? "sos") === deck && !have.has(cardKey(n))
+    );
+  };
+
   const overlays = (
     <>
       {openDeck === "sos" && (
@@ -67,6 +91,7 @@ export function PresentationMode(props: Props) {
           notes={presentation.sosNotes.filter((n) => (n.deck ?? "sos") === "sos")}
           emptyHint="No SOS cards yet. Add what to do when something goes wrong."
           onAdd={(c) => addCard("sos", c)}
+          onUseTemplates={templatesMissing("sos") ? () => addTemplates("sos") : undefined}
           onClose={() => setOpenDeck(null)}
         />
       )}
@@ -86,6 +111,7 @@ export function PresentationMode(props: Props) {
           notes={presentation.sosNotes.filter((n) => n.deck === "clue")}
           emptyHint="No clue cards yet. Pick a stage of the talk and add cards for it."
           onAdd={(c) => addCard("clue", c)}
+          onUseTemplates={templatesMissing("clue") ? () => addTemplates("clue") : undefined}
           onClose={() => setOpenDeck(null)}
         />
       )}
@@ -105,6 +131,7 @@ export function PresentationMode(props: Props) {
           notes={presentation.sosNotes.filter((n) => n.deck === "qna")}
           emptyHint="No Q&A cards yet. Pick an answer situation and add phrases for it."
           onAdd={(c) => addCard("qna", c)}
+          onUseTemplates={templatesMissing("qna") ? () => addTemplates("qna") : undefined}
           onClose={() => setOpenDeck(null)}
         />
       )}

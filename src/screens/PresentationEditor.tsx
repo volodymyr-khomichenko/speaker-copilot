@@ -1,10 +1,13 @@
 import { useState } from "react";
 import type { Presentation, Section, SosNote } from "../lib/types";
 import { applyPercents, CLUE_CATEGORIES, QNA_CATEGORIES, SOS_CATEGORIES, uid } from "../lib/types";
+import { templateNotes } from "../lib/cardTemplates";
 import { fmtClock, fmtLong } from "../lib/time";
 
 interface Props {
   initial: Presentation;
+  /** A new talk: name, time, day, and sections only. Cards come later. */
+  creating?: boolean;
   onSave: (p: Presentation) => void;
   onCancel: () => void;
 }
@@ -13,7 +16,7 @@ interface Props {
  * The speaker sets ONE number — the total talk time.
  * Sections split it by percent; minutes per section are always derived.
  */
-export function PresentationEditor({ initial, onSave, onCancel }: Props) {
+export function PresentationEditor({ initial, creating, onSave, onCancel }: Props) {
   const [name, setName] = useState(initial.name);
   const [totalMin, setTotalMin] = useState(Math.round(initial.totalTime / 60));
   const [eventDate, setEventDate] = useState(initial.eventDate ?? "");
@@ -120,6 +123,7 @@ export function PresentationEditor({ initial, onSave, onCancel }: Props) {
           Sections split this time by percent — change the total and every
           section rescales automatically.
         </p>
+        {!creating && (
         <div className="mt-4">
           <p className="mb-2 text-sm text-dim">Warning before a section ends</p>
           <div className="flex flex-wrap gap-2">
@@ -144,22 +148,24 @@ export function PresentationEditor({ initial, onSave, onCancel }: Props) {
             ))}
           </div>
         </div>
+        )}
       </div>
 
-      {/* When is the talk + how many rehearsals before it */}
-      <div className="mb-6 grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-line bg-panel p-4">
-          <label className="mb-1 block text-sm text-dim" htmlFor="event-date">
-            Talk day
-          </label>
-          <input
-            id="event-date"
-            type="date"
-            value={eventDate}
-            onChange={(e) => setEventDate(e.target.value)}
-            className="digits w-full rounded-lg border border-line bg-panel-2 px-2 py-2 font-bold outline-none focus:border-onair"
-          />
-        </div>
+      <div className="mb-6 rounded-2xl border border-line bg-panel p-4">
+        <label className="mb-1 block text-sm text-dim" htmlFor="event-date">
+          Talk day
+        </label>
+        <input
+          id="event-date"
+          type="date"
+          value={eventDate}
+          onChange={(e) => setEventDate(e.target.value)}
+          className="digits w-full rounded-lg border border-line bg-panel-2 px-2 py-2 font-bold outline-none focus:border-onair"
+        />
+      </div>
+
+      {!creating && (
+      <div className="mb-6 grid grid-cols-1 gap-3">
         <div className="rounded-2xl border border-line bg-panel p-4">
           <label className="mb-1 block text-sm text-dim" htmlFor="run-goal">
             Test runs goal
@@ -175,7 +181,7 @@ export function PresentationEditor({ initial, onSave, onCancel }: Props) {
             className="digits w-full rounded-lg border border-line bg-panel-2 px-2 py-2 text-center text-xl font-extrabold outline-none focus:border-onair"
           />
         </div>
-        <div className="col-span-2 rounded-2xl border border-line bg-panel p-4">
+        <div className="rounded-2xl border border-line bg-panel p-4">
           <label className="mb-1 block text-sm text-dim" htmlFor="ready-target">
             Readiness target (average ★ to reach before the talk)
           </label>
@@ -206,6 +212,7 @@ export function PresentationEditor({ initial, onSave, onCancel }: Props) {
           </div>
         </div>
       </div>
+      )}
 
       <div className="mb-3 flex items-center justify-between">
         <h2 className="display text-sm font-semibold uppercase tracking-wider text-dim">
@@ -302,6 +309,27 @@ export function PresentationEditor({ initial, onSave, onCancel }: Props) {
         className="mt-3 w-full rounded-2xl border-2 border-dashed border-line py-3 font-semibold text-dim hover:text-ink"
       >
         + Add section
+      </button>
+
+      {creating ? (
+        <p className="mt-6 text-sm text-dim">
+          Clue cards, SOS and Q&A are not part of this step. Open the talk
+          later and add the templates, or write your own.
+        </p>
+      ) : (
+      <>
+      <button
+        type="button"
+        onClick={() => {
+          const key = (n: SosNote) =>
+            `${n.deck ?? ""}|${n.category ?? ""}|${n.title}|${n.text}`;
+          const have = new Set(sosNotes.map(key));
+          const extra = templateNotes().filter((n) => !have.has(key(n)));
+          if (extra.length > 0) setSosNotes((xs) => [...xs, ...extra]);
+        }}
+        className="mt-8 w-full rounded-2xl border border-onair/50 bg-onair/10 py-3 font-semibold text-onair"
+      >
+        Add template cards
       </button>
 
       {(
@@ -411,6 +439,8 @@ export function PresentationEditor({ initial, onSave, onCancel }: Props) {
           </button>
         </div>
       ))}
+      </>
+      )}
 
       <button
         onClick={save}

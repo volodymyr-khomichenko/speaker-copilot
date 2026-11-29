@@ -6,7 +6,7 @@ import { VitePWA } from "vite-plugin-pwa";
 export default defineConfig({
   define: {
     __OFFLINE_PREVIEW__: "false",
-    __APP_VERSION__: JSON.stringify("0.2.2")
+    __APP_VERSION__: JSON.stringify("0.2.3")
   },
   plugins: [
     react(),
