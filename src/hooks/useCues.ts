@@ -3,16 +3,23 @@ import { useCallback } from "react";
 export type CueKind = "transition" | "warning" | "finish";
 
 const PATTERNS: Record<CueKind, number[]> = {
-  transition: [140, 90, 140],
-  warning: [70],
-  finish: [220, 110, 220, 110, 220]
+  warning: [420],
+  transition: [260, 280, 260],
+  finish: [300, 240, 300, 240, 300]
 };
 
-const BEEPS: Record<CueKind, { times: number; freq: number }> = {
-  transition: { times: 2, freq: 880 },
-  warning: { times: 1, freq: 660 },
-  finish: { times: 3, freq: 523 }
+/** Soft sine tones. Gaps are long enough to count the beeps. */
+const BEEPS: Record<CueKind, { times: number; freq: number; gap: number; dur: number }> = {
+  warning: { times: 1, freq: 494, gap: 0.8, dur: 0.62 },
+  transition: { times: 2, freq: 587, gap: 0.8, dur: 0.5 },
+  finish: { times: 3, freq: 392, gap: 0.8, dur: 0.55 }
 };
+
+/** How long one cue sounds, in seconds. */
+export function cueSpan(kind: CueKind): number {
+  const { times, gap, dur } = BEEPS[kind];
+  return times <= 1 ? dur : (times - 1) * gap + dur;
+}
 
 type AudioCtor = typeof AudioContext;
 
@@ -58,19 +65,20 @@ function beep(kind: CueKind): void {
   if (!ctx) return;
   try {
     if (ctx.state === "suspended") void ctx.resume();
-    const { times, freq } = BEEPS[kind];
+    const { times, freq, gap, dur } = BEEPS[kind];
     for (let i = 0; i < times; i++) {
-      const t0 = ctx.currentTime + i * 0.22;
+      const t0 = ctx.currentTime + i * gap;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sine";
-      osc.frequency.value = freq;
+      osc.frequency.setValueAtTime(freq * 0.96, t0);
+      osc.frequency.linearRampToValueAtTime(freq, t0 + 0.12);
       gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.16, t0 + 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       osc.connect(gain).connect(ctx.destination);
       osc.start(t0);
-      osc.stop(t0 + 0.18);
+      osc.stop(t0 + dur + 0.02);
     }
   } catch {
     /* visual cue remains */

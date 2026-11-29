@@ -93,11 +93,17 @@ body {
 
 /* Full-screen light-change flash on section transitions. */
 .stage-flash {
-  animation: stage-flash 900ms ease-out both;
+  animation: stage-flash 1800ms ease-in-out both;
 }
 @keyframes stage-flash {
   0% {
-    opacity: 0.95;
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  58% {
+    opacity: 1;
   }
   100% {
     opacity: 0;

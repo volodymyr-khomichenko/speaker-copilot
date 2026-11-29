@@ -44,7 +44,13 @@ export default function App() {
     }
     return { screen: "present", presentation: talk };
   });
-  const [soundOn, setSoundOn] = useState(false);
+  const [soundOn, setSoundOn] = useState(() => {
+    try {
+      return localStorage.getItem("scl:sound") !== "0";
+    } catch {
+      return true;
+    }
+  });
   const [saveError, setSaveError] = useState<string | null>(getSaveError);
   const [updateReady, setUpdateReady] = useState(false);
   const onCloudList = useCallback((list: Presentation[]) => {
@@ -113,7 +119,17 @@ export default function App() {
         <PresentationMode
           presentation={route.presentation}
           soundOn={soundOn}
-          onToggleSound={() => setSoundOn((v) => !v)}
+          onToggleSound={() =>
+            setSoundOn((v) => {
+              const next = !v;
+              try {
+                localStorage.setItem("scl:sound", next ? "1" : "0");
+              } catch {
+                /* the choice still applies for this visit */
+              }
+              return next;
+            })
+          }
           onExit={() => setRoute({ screen: "list" })}
           onEditTalk={() =>
             setRoute({ screen: "edit", presentation: route.presentation })

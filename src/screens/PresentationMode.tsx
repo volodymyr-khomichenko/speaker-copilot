@@ -3,7 +3,7 @@ import type { Presentation, RunReport } from "../lib/types";
 import { CLUE_CATEGORIES, QNA_CATEGORIES, SOS_CATEGORIES, totalDuration, uid } from "../lib/types";
 import { fmtClock, fmtLong, fmtOver } from "../lib/time";
 import { usePresentationTimer } from "../hooks/usePresentationTimer";
-import { playCue, unlockAudio, useCues, vibrationSupported, type CueKind } from "../hooks/useCues";
+import { playCue, unlockAudio, useCues, cueSpan, vibrationSupported, type CueKind } from "../hooks/useCues";
 import { useWakeLock } from "../hooks/useWakeLock";
 import { CardsOverlay } from "../components/SosOverlay";
 import { TransitionAlert } from "../components/TransitionAlert";
@@ -240,8 +240,10 @@ function Standby({
       }
     };
     play(steps[0], true);
-    window.setTimeout(() => play(steps[1], false), 700);
-    window.setTimeout(() => play(steps[2], false), 1400);
+    let at = cueSpan("warning") + 0.85;
+    window.setTimeout(() => play(steps[1], false), at * 1000);
+    at += cueSpan("transition") + 0.85;
+    window.setTimeout(() => play(steps[2], false), at * 1000);
   };
   return (
     <div className="mx-auto flex h-dvh max-w-md flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
