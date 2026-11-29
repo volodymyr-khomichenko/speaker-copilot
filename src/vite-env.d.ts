@@ -12,3 +12,6 @@ interface ImportMeta {
 
 /** True only in the offline single-file preview build. */
 declare const __OFFLINE_PREVIEW__: boolean;
+
+/** Shown in the footer so an installed PWA can be checked against the deploy. */
+declare const __APP_VERSION__: string;

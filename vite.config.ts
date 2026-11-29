@@ -5,13 +5,15 @@ import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   define: {
-    __OFFLINE_PREVIEW__: "false"
+    __OFFLINE_PREVIEW__: "false",
+    __APP_VERSION__: JSON.stringify("0.2.1")
   },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: "autoUpdate",
+      registerType: "prompt",
+      injectRegister: false,
       includeAssets: ["icons/icon.svg"],
       manifest: {
         name: "Speaker Copilot",
@@ -35,8 +37,11 @@ export default defineConfig({
         ]
       },
       workbox: {
-        // New cache id so installed PWAs drop the pre-sync shell.
-        cacheId: "speaker-copilot-sync-1",
+        // Drop the previous precache when this shell is installed.
+        cacheId: "speaker-copilot-demo-2",
+        cleanupOutdatedCaches: true,
+        skipWaiting: false,
+        clientsClaim: true,
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
         navigateFallback: "index.html",
         // OAuth returns to /?code=. Load that navigation from the network.

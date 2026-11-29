@@ -68,6 +68,11 @@ export interface Presentation {
    * 0 turns the warning off. Missing means 30, including the final section.
    */
   warningSeconds?: number;
+  /**
+   * Stock demo content revision. Missing or lower than the current one
+   * means this untouched sample still needs the latest demo.
+   */
+  demoRevision?: number;
   sections: Section[];
   sosNotes: SosNote[];
   createdAt: number;

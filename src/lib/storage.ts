@@ -10,8 +10,7 @@ import {
   notifyLocalChange,
   recordUntouchedDemos,
   saveTombstones,
-  setDirty,
-  untouchedDemoIdSet
+  setDirty
 } from "./syncMeta";
 
 const KEY = "scl:presentations:v1";
@@ -194,10 +193,18 @@ export function backupPresentations(): void {
  * Write a cloud (or merged) list without marking it dirty.
  * Does not touch talk dates.
  */
-export function replacePresentationsFromCloud(list: Presentation[]): Presentation[] {
+export function replacePresentationsFromCloud(list: Presentation[]): {
+  list: Presentation[];
+  changed: boolean;
+} {
   const cleaned = list.map((p) => migrate(p));
-  savePresentations(cleaned);
-  return loadPresentations();
+  const result = migrateDemoPresentations(cleaned);
+  if (result.changed) {
+    commitUserList(result.list);
+    return { list: loadPresentations(), changed: true };
+  }
+  savePresentations(result.list);
+  return { list: loadPresentations(), changed: false };
 }
 
 export function coercePresentation(raw: unknown): Presentation | null {
@@ -642,6 +649,7 @@ const FUTURE_DEMO_NAME = "Demo · Future Talk";
 const PAST_DEMO_NAME = "Demo · Past Talk";
 const DEMO_CONTENT_KEY = "scl:demo-content";
 const DEMO_CONTENT = "business-20";
+const DEMO_REVISION = 2;
 const DEMO_NAMES = new Set([DEMO_NAME, FUTURE_DEMO_NAME, PAST_DEMO_NAME]);
 
 function localDate(ms: number): string {
@@ -685,6 +693,7 @@ function buildDemoTalk(): Presentation {
   p.testRunsDone = 10;
   p.readyTarget = 4;
   p.warningSeconds = 30;
+  p.demoRevision = 2;
   p.sections = applyPercents(p.totalTime, [
     {
       id: uid(),
@@ -1003,63 +1012,56 @@ function ensureUntouchedDemoIds(list: Presentation[]): void {
   recordUntouchedDemos(ids);
 }
 
-function isUntouchedStock(p: Presentation, names: Set<string>): boolean {
-  if (!names.has(p.name)) return false;
-  if (p.createdAt !== p.updatedAt) return false;
-  if (!demoIdsInitialized()) return true;
-  return untouchedDemoIdSet().has(p.id);
+function isUnedited(p: Presentation): boolean {
+  return p.createdAt === p.updatedAt;
 }
 
 /**
- * The old second sample is no longer part of the product.
- * Remove it only when the speaker never edited it.
+ * Bring factory samples up to the current demo.
+ * Runs on every launch and after a cloud snapshot, so an old copy that
+ * comes back from Supabase is corrected again. Edited talks are skipped.
  */
-function dropStockFutureDemo(list: Presentation[]): Presentation[] {
-  const doomed = list.filter((p) => isUntouchedStock(p, new Set([FUTURE_DEMO_NAME])));
-  if (doomed.length === 0) return list;
-  const ids = new Set(doomed.map((p) => p.id));
-  for (const id of ids) {
+function migrateDemoPresentations(list: Presentation[]): {
+  list: Presentation[];
+  changed: boolean;
+} {
+  let changed = false;
+  const future = new Set(
+    list.filter((p) => p.name === FUTURE_DEMO_NAME && isUnedited(p)).map((p) => p.id)
+  );
+  for (const id of future) {
     forgetUntouchedDemo(id);
     addTombstone(id);
+    changed = true;
   }
-  const next = list.filter((p) => !ids.has(p.id));
-  commitUserList(next);
-  return next;
+  const kept = list.filter((p) => !future.has(p.id));
+  const next = kept.map((p) => {
+    const oldSample = p.name === PAST_DEMO_NAME && isUnedited(p);
+    const staleDemo =
+      p.name === DEMO_NAME && isUnedited(p) && (p.demoRevision ?? 0) < DEMO_REVISION;
+    if (!oldSample && !staleDemo) return p;
+    const fresh = buildDemoTalk();
+    fresh.id = p.id;
+    fresh.createdAt = p.createdAt;
+    fresh.updatedAt = Date.now();
+    fresh.demoRevision = DEMO_REVISION;
+    forgetUntouchedDemo(p.id);
+    changed = true;
+    return fresh;
+  });
+  return { list: next, changed };
 }
 
-/**
- * Replace the untouched stock sample with the current demo, same id.
- * An edited or renamed talk is left exactly as the speaker saved it.
- */
-function refreshStockDemo(list: Presentation[]): { list: Presentation[]; saved: boolean } {
-  const index = list.findIndex((p) =>
-    isUntouchedStock(p, new Set([PAST_DEMO_NAME, DEMO_NAME]))
-  );
-  if (index === -1) return { list, saved: true };
-  const prev = list[index];
-  const fresh = buildDemoTalk();
-  fresh.id = prev.id;
-  fresh.createdAt = prev.createdAt;
-  fresh.updatedAt = prev.updatedAt;
-  const next = list.slice();
-  next[index] = fresh;
-  return { list: next, saved: savePresentations(next) };
-}
-
-function demoContentReady(): boolean {
-  try {
-    return localStorage.getItem(DEMO_CONTENT_KEY) === DEMO_CONTENT;
-  } catch {
-    return false;
-  }
-}
-
-function markDemoContent(): void {
+function persistDemoMigration(list: Presentation[]): Presentation[] {
+  const result = migrateDemoPresentations(list);
+  if (!result.changed) return list;
+  commitUserList(result.list);
   try {
     localStorage.setItem(DEMO_CONTENT_KEY, DEMO_CONTENT);
   } catch {
-    /* the refreshed talk is already saved */
+    /* the corrected list is already stored */
   }
+  return loadPresentations();
 }
 
 /**
@@ -1078,8 +1080,8 @@ export function loadPresentationsWithSeed(): Presentation[] {
     const list = [buildDemoTalk()];
     savePresentations(list);
     recordUntouchedDemos(list.map((p) => p.id));
-    markDemoContent();
     try {
+      localStorage.setItem(DEMO_CONTENT_KEY, DEMO_CONTENT);
       localStorage.setItem(SEED_VERSION_KEY, SEED_VERSION);
     } catch {
       /* storage unavailable */
@@ -1088,12 +1090,6 @@ export function loadPresentationsWithSeed(): Presentation[] {
   }
   const list = loadPresentations();
   ensureUntouchedDemoIds(list);
-  let current = list;
-  if (!demoContentReady()) {
-    const refreshed = refreshStockDemo(list);
-    if (refreshed.saved) markDemoContent();
-    current = refreshed.list;
-  }
-  return dropStockFutureDemo(current);
+  return persistDemoMigration(list);
 }
 

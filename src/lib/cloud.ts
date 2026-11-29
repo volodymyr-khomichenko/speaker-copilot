@@ -180,7 +180,7 @@ export function startCloud(handlers: Handlers): CloudHandle {
 
   const applyLocal = (list: Presentation[]) => {
     const stored = replacePresentationsFromCloud(list);
-    handlers.onPresentations(stored);
+    handlers.onPresentations(stored.list);
     return stored;
   };
 
@@ -325,7 +325,13 @@ export function startCloud(handlers: Handlers): CloudHandle {
     backupPresentations();
     const tombs = mergeTombstones(loadTombstones(), cloud.deletedIds);
     saveTombstones(tombs);
-    applyLocal(dropUntouchedDemos(dropTombstoned(cloud.presentations, tombs)));
+    const applied = applyLocal(
+      dropUntouchedDemos(dropTombstoned(cloud.presentations, tombs))
+    );
+    if (applied.changed) {
+      await upload(cloud.preserved);
+      return;
+    }
     clearDirty();
     markSyncedOnce();
     setStatus("synced", "");

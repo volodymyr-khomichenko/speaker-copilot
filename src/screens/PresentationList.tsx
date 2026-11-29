@@ -260,6 +260,7 @@ export function PresentationList({
         >
           Volodymyr Khomichenko
         </a>
+        <span className="mt-1 block">v{__APP_VERSION__}</span>
       </footer>
     </div>
   );

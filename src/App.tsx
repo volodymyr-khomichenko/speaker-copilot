@@ -11,6 +11,7 @@ import {
   getSaveError
 } from "./lib/storage";
 import { clearSession, loadSession } from "./lib/session";
+import { applyAppUpdate, listenForAppUpdate } from "./pwa";
 import { useCloud } from "./hooks/useCloud";
 import { AccountBar } from "./components/AccountBar";
 import { PresentationList } from "./screens/PresentationList";
@@ -45,6 +46,7 @@ export default function App() {
   });
   const [soundOn, setSoundOn] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(getSaveError);
+  const [updateReady, setUpdateReady] = useState(false);
   const onCloudList = useCallback((list: Presentation[]) => {
     setPresentations(list);
   }, []);
@@ -55,6 +57,17 @@ export default function App() {
     window.addEventListener("scl:save-error", onSave);
     return () => window.removeEventListener("scl:save-error", onSave);
   }, []);
+
+  useEffect(() => listenForAppUpdate(() => setUpdateReady(true)), []);
+
+  useEffect(() => {
+    if (!updateReady) return;
+    // Don't reload over a talk that is on stage. The button stays available.
+    if (route.screen === "present" || route.screen === "rate") return;
+    if (loadSession()) return;
+    const timer = window.setTimeout(() => applyAppUpdate(), 1500);
+    return () => window.clearTimeout(timer);
+  }, [updateReady, route.screen]);
 
   let account: ReactNode = null;
   if (cloud.enabled && route.screen === "list") {
@@ -201,6 +214,20 @@ export default function App() {
         </div>
       ) : null}
       {screen}
+      {updateReady ? (
+        <div className="fixed inset-x-0 bottom-0 z-[70] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-line bg-panel px-4 py-3 shadow-lg">
+            <p className="text-sm font-semibold">Update available</p>
+            <button
+              type="button"
+              onClick={() => applyAppUpdate()}
+              className="display rounded-xl bg-onair px-4 py-2 text-sm font-bold text-stage"
+            >
+              Refresh
+            </button>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }

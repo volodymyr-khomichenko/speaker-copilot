@@ -13,12 +13,16 @@ function stripCloud(): Plugin {
     name: "strip-cloud",
     enforce: "pre",
     resolveId(source) {
+      if (source === "virtual:pwa-register") return "\0pwa-register-stub";
       if (source.includes("lib/supabaseBrowser") || source === "@supabase/supabase-js") {
         return path.resolve(root, "src/lib/supabase-stub.ts");
       }
       return null;
     },
     load(id) {
+      if (id === "\0pwa-register-stub") {
+        return "export function registerSW() { return () => Promise.resolve() }\n";
+      }
       if (id.endsWith("/src/lib/cloud.ts") || id.endsWith("\\src\\lib\\cloud.ts")) {
         return [
           "export function startCloud() {",
@@ -43,7 +47,8 @@ function stripCloud(): Plugin {
 // Preview-only config: bundles the whole app (fonts included) into one HTML file.
 export default defineConfig({
   define: {
-    __OFFLINE_PREVIEW__: "true"
+    __OFFLINE_PREVIEW__: "true",
+    __APP_VERSION__: JSON.stringify("0.2.1")
   },
   plugins: [stripCloud(), react(), tailwindcss(), viteSingleFile()],
   resolve: {
