@@ -48,7 +48,7 @@ function stripCloud(): Plugin {
 export default defineConfig({
   define: {
     __OFFLINE_PREVIEW__: "true",
-    __APP_VERSION__: JSON.stringify("0.2.4")
+    __APP_VERSION__: JSON.stringify("0.2.5")
   },
   plugins: [stripCloud(), react(), tailwindcss(), viteSingleFile()],
   resolve: {
