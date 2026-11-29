@@ -10,7 +10,8 @@ import {
   notifyLocalChange,
   recordUntouchedDemos,
   saveTombstones,
-  setDirty
+  setDirty,
+  untouchedDemoIdSet
 } from "./syncMeta";
 
 const KEY = "scl:presentations:v1";
@@ -638,83 +639,10 @@ function demoRatingsLive(
 
 const DAY = 86400000;
 const isoDate = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-
-/** Talk day for a newly seeded upcoming demo. Computed once, then left alone. */
-const FUTURE_DEMO_IN_DAYS = 14;
-
-function futureDemoDate(from = new Date()): string {
-  const d = new Date(from.getTime());
-  d.setHours(12, 0, 0, 0);
-  d.setDate(d.getDate() + FUTURE_DEMO_IN_DAYS);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
+const FUTURE_DEMO_NAME = "Demo · Future Talk";
 
 /**
- * Demo talk #1 — an upcoming talk, mid-preparation: rehearsals in
- * progress, average still below the readiness target.
- */
-function buildFutureTalk(): Presentation {
-  const p = newPresentation();
-  p.name = "Demo · Future Talk";
-  p.eventDate = futureDemoDate();
-  p.totalTime = 30 * 60;
-  p.sections = applyPercents(p.totalTime, [
-    {
-      id: uid(),
-      name: "Opening & hook",
-      percent: 15,
-      duration: 0,
-      notes: "Why this talk matters. One-line agenda."
-    },
-    {
-      id: uid(),
-      name: "Core story",
-      percent: 55,
-      duration: 0,
-      notes: "Three key points. Big picture first, then the data."
-    },
-    {
-      id: uid(),
-      name: "Case study",
-      percent: 15,
-      duration: 0,
-      notes: "The example — key numbers are on a clue card."
-    },
-    {
-      id: uid(),
-      name: "Closing & CTA",
-      percent: 15,
-      duration: 0,
-      notes: "Two takeaways. Invite questions."
-    }
-  ]);
-  p.testRunGoal = 10;
-  p.testRunsDone = 4;
-  const runData: Array<
-    [number, [number, number, number, number, number], number, string]
-  > = [
-    [2, [4, 4, 4, 4, 4], 30 * 60 + 40, "Getting close. Tighten the case study."],
-    [4, [4, 3, 4, 4, 4], 31 * 60 + 20, "Better flow. Watch the pace in the core story."],
-    [6, [3, 3, 4, 3, 4], 32 * 60 + 30, "Opening works now. Middle still drifts."],
-    [8, [3, 3, 3, 3, 3], 34 * 60 + 10, "First full run. Way over time on the core story."]
-  ];
-  p.runs = runData.map(([d, r, actual, comment]) => ({
-    id: uid(),
-    mode: "test" as const,
-    endedAt: Date.now() - d * DAY,
-    plannedTotal: p.totalTime,
-    actualTotal: actual,
-    ratings: demoRatings(r),
-    comment
-  }));
-  return p;
-}
-
-/**
- * Demo talk #2 — a finished talk: rehearsal goal completed, readiness
+ * Demo talk — a finished talk: rehearsal goal completed, readiness
  * reached, and a live session with a final score above target.
  */
 function buildPastTalk(): Presentation {
@@ -776,7 +704,7 @@ function buildPastTalk(): Presentation {
   return p;
 }
 
-const DEMO_NAMES = new Set(["Demo · Future Talk", "Demo · Past Talk"]);
+const DEMO_NAMES = new Set([FUTURE_DEMO_NAME, "Demo · Past Talk"]);
 
 /**
  * Remember the seeded sample talks so they are not treated as user edits.
@@ -793,8 +721,32 @@ function ensureUntouchedDemoIds(list: Presentation[]): void {
 }
 
 /**
- * Seed once: new devices (and devices still on a dev seed) get the two
- * demo talks. From release-1 on, user data is never reset by updates.
+ * The stock "Demo · Future Talk" is no longer seeded.
+ * Remove it only when the speaker never edited it. A renamed or edited
+ * copy, and every other talk, stays as it is.
+ */
+function dropStockFutureDemo(list: Presentation[]): Presentation[] {
+  const untouched = untouchedDemoIdSet();
+  const doomed = list.filter(
+    (p) =>
+      p.name === FUTURE_DEMO_NAME &&
+      p.createdAt === p.updatedAt &&
+      (!demoIdsInitialized() || untouched.has(p.id))
+  );
+  if (doomed.length === 0) return list;
+  const ids = new Set(doomed.map((p) => p.id));
+  for (const id of ids) {
+    forgetUntouchedDemo(id);
+    addTombstone(id);
+  }
+  const next = list.filter((p) => !ids.has(p.id));
+  commitUserList(next);
+  return next;
+}
+
+/**
+ * Seed once: a new device gets the single past demo talk.
+ * From release-1 on, user data is never reset by updates.
  */
 export function loadPresentationsWithSeed(): Presentation[] {
   let stored: string | null = null;
@@ -804,7 +756,7 @@ export function loadPresentationsWithSeed(): Presentation[] {
     /* storage unavailable */
   }
   if (stored !== SEED_VERSION) {
-    const list = [buildFutureTalk(), buildPastTalk()];
+    const list = [buildPastTalk()];
     savePresentations(list);
     recordUntouchedDemos(list.map((p) => p.id));
     try {
@@ -816,5 +768,5 @@ export function loadPresentationsWithSeed(): Presentation[] {
   }
   const list = loadPresentations();
   ensureUntouchedDemoIds(list);
-  return list;
+  return dropStockFutureDemo(list);
 }
